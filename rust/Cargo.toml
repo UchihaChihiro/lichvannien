@@ -1,0 +1,21 @@
+[package]
+name = "lichvn"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+egui = "0.31"
+eframe = { version = "0.31", default-features = false, features = ["android-native-activity", "default_fonts", "glow"] }
+winit = { version = "0.30", features = ["android-native-activity"] }
+jni = "0.21"
+ndk-context = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
