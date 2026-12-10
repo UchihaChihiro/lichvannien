@@ -41,22 +41,37 @@ fn setup(ctx: &egui::Context) {
 
 impl eframe::App for CalApp {
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        // Thanh thao tác cố định sát đáy màn hình, tách khỏi vùng camera đục lỗ.
+        egui::TopBottomPanel::bottom("calendar_actions")
+            .frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin::symmetric(12, 8)))
+            .show(ctx, |ui| {
+                let button_width = ((ui.available_width() - 16.0) / 3.0).max(72.0);
+                ui.horizontal(|ui| {
+                    if ui.add_sized(vec2(button_width, 46.0), egui::Button::new("‹ Trước")).clicked() {
+                        self.shift(-1);
+                    }
+                    if ui.add_sized(vec2(button_width, 46.0), egui::Button::new("Hôm nay")).clicked() {
+                        let (_, m, y) = jd_to_date(self.today);
+                        self.y = y; self.m = m; self.sel = self.today;
+                    }
+                    if ui.add_sized(vec2(button_width, 46.0), egui::Button::new("Sau ›")).clicked() {
+                        self.shift(1);
+                    }
+                });
+            });
+
         let frame = egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin::same(12));
         egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-                // Tiêu đề + điều hướng
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if ui.button("  <  ").clicked() { self.shift(-1); }
-                    ui.label(egui::RichText::new(format!("Tháng {} · {}", self.m, self.y)).size(20.0).color(INK));
-                    if ui.button("  >  ").clicked() { self.shift(1); }
-                    if ui.button("Hôm nay").clicked() {
-                        let (_, m, y) = jd_to_date(self.today);
-                        self.y = y; self.m = m; self.sel = self.today;
-                    }
+                // Chừa vùng an toàn phía trên để tránh camera đục lỗ và thanh trạng thái.
+                ui.add_space(38.0);
+
+                // Tiêu đề chỉ hiển thị thông tin; các nút điều hướng được chuyển xuống cuối màn hình.
+                ui.vertical_centered(|ui| {
+                    ui.label(egui::RichText::new(format!("Tháng {} · {}", self.m, self.y)).size(21.0).strong().color(INK));
                 });
-                ui.add_space(10.0);
+                ui.add_space(14.0);
 
                 let cw = ui.available_width() / 7.0;
                 let ch = cw * 1.15;
@@ -121,6 +136,8 @@ impl eframe::App for CalApp {
                     ui.add_space(6.0);
                     if ui.button("Mở cài đặt Tự khởi động").clicked() { open_settings(); }
                 });
+
+                ui.add_space(24.0);
             });
         });
     }
