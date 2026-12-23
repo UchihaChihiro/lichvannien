@@ -20,3 +20,12 @@ Bản cập nhật 1.1: chừa khoảng trống phía trên cho camera đục l�
 Thêm tại **Repository → Settings → Secrets and variables → Actions → New repository secret**. Không commit file `.jks` hoặc mật khẩu vào repository.
 
 Nếu chưa cấu hình các Secrets trên, workflow vẫn build bằng debug key tạm thời; khi cài APK mới, Android có thể yêu cầu gỡ bản cũ trước.
+
+
+## v1.2 updates
+- User-configurable reminder time for lunar day 1 and/or day 15, persisted on-device.
+- Upcoming reminder is rescheduled after notification and device reboot.
+- Daily traditional hoang-dao hour reference and rotating reflective guidance for the default 26/07/1995 profile.
+- Version code 3 / version name 1.2.
+
+The astrology/numerology content is cultural reference and reflection, not a factual prediction.

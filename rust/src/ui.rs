@@ -8,14 +8,20 @@ const SEL: Color32 = Color32::from_rgb(238, 238, 238);
 const WEEK: [&str; 7] = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const DOW: [&str; 7] = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
 
-pub struct CalApp { y: i32, m: i32, sel: i32, today: i32 }
+pub struct CalApp {
+    y: i32, m: i32, sel: i32, today: i32,
+    reminder_hour: u32, reminder_minute: u32, remind_new: bool, remind_full: bool,
+    settings_loaded: bool, settings_saved: bool,
+}
 
 impl CalApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         setup(&cc.egui_ctx);
         let today = today_jd();
         let (_, m, y) = jd_to_date(today);
-        Self { y, m, sel: today, today }
+        let (hour, minute, new_moon, full_moon) = reminder_config();
+        Self { y, m, sel: today, today, reminder_hour: hour, reminder_minute: minute,
+            remind_new: new_moon, remind_full: full_moon, settings_loaded: true, settings_saved: false }
     }
     fn shift(&mut self, d: i32) {
         self.m += d;
@@ -121,9 +127,51 @@ impl eframe::App for CalApp {
                 ui.label(egui::RichText::new(format!("Ngày {}", can_chi_day(self.sel))).color(GREY));
 
                 ui.add_space(14.0);
-                let next = jd_of_ms(next_reminder(now_ms()));
-                let (nd, nmn, ny2) = jd_to_date(next);
-                ui.label(egui::RichText::new(format!("Thông báo kế tiếp: {:02}/{:02}/{} lúc 07:00", nd, nmn, ny2)).size(12.0).color(GREY));
+                let next = next_reminder(now_ms(), self.reminder_hour as i32, self.reminder_minute as i32, self.remind_new, self.remind_full);
+                if next > 0 {
+                    let (nd, nmn, ny2) = jd_to_date(jd_of_ms(next));
+                    ui.label(egui::RichText::new(format!("Nhắc tiếp theo: {:02}/{:02}/{} lúc {:02}:{:02}", nd, nmn, ny2, self.reminder_hour, self.reminder_minute)).size(12.0).color(GREY));
+                } else { ui.label(egui::RichText::new("Đang tắt nhắc ngày âm lịch.").size(12.0).color(GREY)); }
+
+                ui.add_space(12.0);
+                ui.group(|ui| {
+                    ui.label(egui::RichText::new("NHẮC NGÀY ÂM LỊCH").strong().color(INK));
+                    ui.horizontal(|ui| {
+                        ui.checkbox(&mut self.remind_new, "Mùng 1");
+                        ui.checkbox(&mut self.remind_full, "Ngày rằm");
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Giờ:");
+                        ui.add(egui::DragValue::new(&mut self.reminder_hour).range(0..=23).suffix(" giờ"));
+                        ui.add(egui::DragValue::new(&mut self.reminder_minute).range(0..=59).suffix(" phút"));
+                    });
+                    if ui.button("Lưu thiết lập nhắc").clicked() {
+                        configure_reminder(self.reminder_hour, self.reminder_minute, self.remind_new, self.remind_full);
+                        self.settings_saved = true;
+                    }
+                    if self.settings_saved { ui.label(egui::RichText::new("Đã lưu và cập nhật lịch nhắc.").size(12.0).color(Color32::DARK_GREEN)); }
+                });
+
+                ui.add_space(12.0);
+                ui.group(|ui| {
+                    ui.label(egui::RichText::new("GIỜ HOÀNG ĐẠO HÔM NAY").strong().color(INK));
+                    ui.label(egui::RichText::new(hoang_dao_hours(today_jd()).join("  ·  ")).size(12.0).color(RED));
+                    ui.label(egui::RichText::new("Theo bảng giờ hoàng đạo truyền thống; dùng để tham khảo.").size(11.0).color(GREY));
+                });
+
+                ui.add_space(12.0);
+                ui.group(|ui| {
+                    ui.label(egui::RichText::new("LỜI NHẮC MỖI NGÀY · HỒ SƠ ẤT HỢI").strong().color(INK));
+                    ui.label(egui::RichText::new("26/07/1995 · Sơn Đầu Hỏa · Số chủ đạo 3").size(12.0).color(RED));
+                    let (work, money, selfcare) = daily_guidance(today_jd());
+                    ui.label(egui::RichText::new("Công việc").strong().size(13.0));
+                    ui.label(egui::RichText::new(work).size(12.0).color(INK));
+                    ui.label(egui::RichText::new("Tài chính").strong().size(13.0));
+                    ui.label(egui::RichText::new(money).size(12.0).color(INK));
+                    ui.label(egui::RichText::new("Bản thân & các mối quan hệ").strong().size(13.0));
+                    ui.label(egui::RichText::new(selfcare).size(12.0).color(INK));
+                    ui.label(egui::RichText::new("Nội dung chiêm nghiệm, không phải dự đoán chắc chắn hay lời khuyên tài chính.").size(10.0).color(GREY));
+                });
 
                 ui.add_space(14.0);
                 ui.collapsing("Thiết lập cho Xiaomi HyperOS (để thông báo không bị chặn)", |ui| {
@@ -142,6 +190,38 @@ impl eframe::App for CalApp {
         });
     }
 }
+
+#[cfg(target_os = "android")]
+fn with_activity<T>(f: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JObject) -> T, fallback: T) -> T {
+    let ctx = ndk_context::android_context();
+    let Ok(vm) = (unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }) else { return fallback };
+    let Ok(mut env) = vm.attach_current_thread() else { return fallback };
+    let act = unsafe { jni::objects::JObject::from_raw(ctx.context().cast()) };
+    f(&mut env, &act)
+}
+
+#[cfg(target_os = "android")]
+fn reminder_config() -> (u32, u32, bool, bool) {
+    with_activity(|env, act| {
+        let Ok(value) = env.call_method(act, "getReminderConfig", "()Ljava/lang/String;", &[]).and_then(|v| v.l()) else { return (7, 0, true, true) };
+        let Ok(text) = env.get_string(&jni::objects::JString::from(value)) else { return (7, 0, true, true) };
+        let parts: Vec<&str> = text.to_string_lossy().split(',').map(|s| s.trim()).collect();
+        if parts.len() != 4 { return (7, 0, true, true); }
+        (parts[0].parse().unwrap_or(7), parts[1].parse().unwrap_or(0), parts[2] == "true", parts[3] == "true")
+    }, (7, 0, true, true))
+}
+#[cfg(not(target_os = "android"))]
+fn reminder_config() -> (u32, u32, bool, bool) { (7, 0, true, true) }
+
+#[cfg(target_os = "android")]
+fn configure_reminder(hour: u32, minute: u32, new_moon: bool, full_moon: bool) {
+    with_activity(|env, act| {
+        let _ = env.call_method(act, "configureReminder", "(IIZZ)V", &[jni::objects::JValue::Int(hour as i32), jni::objects::JValue::Int(minute as i32), jni::objects::JValue::Bool(if new_moon { 1 } else { 0 }), jni::objects::JValue::Bool(if full_moon { 1 } else { 0 })]);
+        let _ = env.exception_clear();
+    }, ());
+}
+#[cfg(not(target_os = "android"))]
+fn configure_reminder(_: u32, _: u32, _: bool, _: bool) {}
 
 #[cfg(target_os = "android")]
 fn open_settings() {

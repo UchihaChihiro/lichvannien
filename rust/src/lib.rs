@@ -5,8 +5,8 @@ use jni::{objects::JClass, sys::{jlong, jstring}, JNIEnv};
 
 // --- JNI: Kotlin gọi sang Rust để tính ngày báo kế tiếp và nội dung thông báo ---
 #[no_mangle]
-pub extern "system" fn Java_vn_lichvn_Native_nextReminder(_e: JNIEnv, _c: JClass, from_ms: jlong) -> jlong {
-    lunar::next_reminder(from_ms)
+pub extern "system" fn Java_vn_lichvn_Native_nextReminder(_e: JNIEnv, _c: JClass, from_ms: jlong, hour: jni::sys::jint, minute: jni::sys::jint, new_moon: jni::sys::jboolean, full_moon: jni::sys::jboolean) -> jlong {
+    lunar::next_reminder(from_ms, hour, minute, new_moon != 0, full_moon != 0)
 }
 
 #[no_mangle]

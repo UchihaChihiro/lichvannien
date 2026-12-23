@@ -14,8 +14,8 @@ android {
         applicationId = "vn.lichvn"
         minSdk = 26
         targetSdk = 34 // giữ 34 để thanh hệ thống không đè lên giao diện (edge-to-edge bắt buộc từ 35)
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {

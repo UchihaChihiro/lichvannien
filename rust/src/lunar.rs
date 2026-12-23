@@ -118,14 +118,16 @@ pub fn now_ms() -> i64 {
 pub fn jd_of_ms(ms: i64) -> i32 { UNIX_JD + (ms + 7 * 3_600_000).div_euclid(DAY_MS) as i32 }
 pub fn today_jd() -> i32 { jd_of_ms(now_ms()) }
 
-/// Thời điểm (epoch ms) 07:00 giờ VN của ngày mùng 1/rằm kế tiếp, lớn hơn `from_ms`.
-pub fn next_reminder(from_ms: i64) -> i64 {
-    let d0 = (from_ms + 7 * 3_600_000).div_euclid(DAY_MS);
-    for d in d0..d0 + 45 {
-        let at = d * DAY_MS; // 00:00 UTC == 07:00 UTC+7
+/// Thời điểm nhắc kế tiếp theo giờ địa phương UTC+7 và lựa chọn mùng 1/rằm.
+pub fn next_reminder(from_ms: i64, hour: i32, minute: i32, include_new: bool, include_full: bool) -> i64 {
+    let local_day = (from_ms + 7 * 3_600_000).div_euclid(DAY_MS);
+    let h = hour.clamp(0, 23) as i64;
+    let m = minute.clamp(0, 59) as i64;
+    for d in local_day..local_day + 45 {
+        let at = d * DAY_MS + (h - 7) * 3_600_000 + m * 60_000;
         if at <= from_ms { continue; }
         let l = solar_to_lunar(UNIX_JD + d as i32);
-        if l.day == 1 || l.day == 15 { return at; }
+        if (include_new && l.day == 1) || (include_full && l.day == 15) { return at; }
     }
     0
 }
@@ -138,6 +140,55 @@ pub fn reminder_text(at_ms: i64) -> String {
     let nhuan = if l.leap { " nhuận" } else { "" };
     let title = if l.day == 1 { format!("Mùng 1 tháng {}{}", month_name(l.month), nhuan) } else { format!("Rằm tháng {}{}", month_name(l.month), nhuan) };
     format!("{}\nHôm nay {:02}/{:02}/{} dương lịch · năm {}. Chúc bạn một ngày an lành.", title, dd, mm, yy, can_chi_year(l.year))
+}
+
+
+/// Các giờ hoàng đạo theo nhóm địa chi ngày, dùng bảng lục hợp truyền thống.
+pub fn hoang_dao_hours(jd: i32) -> Vec<&'static str> {
+    const HOURS: [&str; 12] = ["Tý (23:00–01:00)", "Sửu (01:00–03:00)", "Dần (03:00–05:00)", "Mão (05:00–07:00)", "Thìn (07:00–09:00)", "Tỵ (09:00–11:00)", "Ngọ (11:00–13:00)", "Mùi (13:00–15:00)", "Thân (15:00–17:00)", "Dậu (17:00–19:00)", "Tuất (19:00–21:00)", "Hợi (21:00–23:00)"];
+    let chi = (jd + 1).rem_euclid(12) as usize;
+    let indices: [usize; 6] = match chi {
+        0 | 6 => [0, 1, 3, 6, 8, 9],
+        1 | 7 => [2, 3, 5, 8, 10, 11],
+        2 | 8 => [0, 1, 4, 5, 7, 10],
+        3 | 9 => [0, 2, 3, 6, 7, 9],
+        4 | 10 => [2, 4, 5, 8, 9, 11],
+        _ => [1, 4, 6, 7, 10, 0],
+    };
+    indices.iter().map(|i| HOURS[*i]).collect()
+}
+
+/// Lời nhắc mang tính chiêm nghiệm, không phải dự báo chắc chắn.
+pub fn daily_guidance(jd: i32) -> (&'static str, &'static str, &'static str) {
+    const WORK: [&str; 7] = [
+        "Ưu tiên hoàn tất một việc quan trọng trước khi nhận thêm việc mới.",
+        "Trao đổi rõ kỳ vọng và thời hạn; tránh quyết định khi đang vội.",
+        "Phù hợp rà soát kế hoạch, sửa lỗi nhỏ và học thêm điều mới.",
+        "Chủ động phối hợp, nhưng nên xác nhận lại các chi tiết quan trọng.",
+        "Giữ nhịp làm việc ổn định; đừng để việc gấp lấn át việc quan trọng.",
+        "Dành thời gian nhìn lại tiến độ và chuẩn bị cho bước tiếp theo.",
+        "Nên nghỉ ngơi hợp lý, chỉ xử lý những việc thật sự cần thiết.",
+    ];
+    const MONEY: [&str; 7] = [
+        "Kiểm tra khoản chi nhỏ; tránh mua sắm chỉ vì cảm xúc.",
+        "Ưu tiên an toàn và cân nhắc kỹ trước cam kết tài chính.",
+        "Một ngày phù hợp để lập ngân sách và xem lại mục tiêu tiết kiệm.",
+        "Đọc kỹ điều khoản, hóa đơn và thông tin trước khi xác nhận.",
+        "Giữ quỹ dự phòng; không nên chạy theo lời rủ rê thiếu căn cứ.",
+        "Có thể rà soát kế hoạch dài hạn thay vì tìm lợi ích tức thời.",
+        "Chi tiêu vừa phải và tránh quyết định tiền bạc khi mệt mỏi.",
+    ];
+    const SELF: [&str; 7] = [
+        "Nói điều cần nói bằng sự chân thành, nhưng đừng quên lắng nghe.",
+        "Đừng ôm hết trách nhiệm; chia sẻ việc phù hợp với người tin cậy.",
+        "Sự sáng tạo là điểm mạnh: hãy biến một ý tưởng thành hành động nhỏ.",
+        "Giữ bình tĩnh trước khác biệt; không phải chuyện nào cũng cần thắng.",
+        "Dành thời gian cho người thân và một hoạt động giúp bạn hồi phục.",
+        "Tự ghi nhận tiến bộ của mình, kể cả những bước rất nhỏ.",
+        "Chậm lại một chút; nghỉ ngơi cũng là một phần của tiến bộ.",
+    ];
+    let i = (jd.rem_euclid(7)) as usize;
+    (WORK[i], MONEY[(i + 2) % 7], SELF[(i + 4) % 7])
 }
 
 #[cfg(test)]
@@ -157,7 +208,7 @@ mod tests {
     #[test]
     fn reminder() {
         let from = (jd_from_date(1, 12, 2026) - UNIX_JD) as i64 * DAY_MS; // 1/12/2026
-        let at = next_reminder(from);
+        let at = next_reminder(from, 7, 0, true, true);
         let l = solar_to_lunar(jd_of_ms(at));
         assert!(l.day == 1 || l.day == 15);
         println!("{}", reminder_text(at));
