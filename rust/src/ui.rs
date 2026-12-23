@@ -204,8 +204,10 @@ fn with_activity<T>(f: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JObject) -> 
 fn reminder_config() -> (u32, u32, bool, bool) {
     with_activity(|env, act| {
         let Ok(value) = env.call_method(act, "getReminderConfig", "()Ljava/lang/String;", &[]).and_then(|v| v.l()) else { return (7, 0, true, true) };
-        let Ok(text) = env.get_string(&jni::objects::JString::from(value)) else { return (7, 0, true, true) };
-        let parts: Vec<&str> = text.to_string_lossy().split(',').map(|s| s.trim()).collect();
+        let java_string = jni::objects::JString::from(value);
+        let Ok(text) = env.get_string(&java_string) else { return (7, 0, true, true) };
+        let text = text.to_string_lossy().into_owned();
+        let parts: Vec<&str> = text.split(',').map(|s| s.trim()).collect();
         if parts.len() != 4 { return (7, 0, true, true); }
         (parts[0].parse().unwrap_or(7), parts[1].parse().unwrap_or(0), parts[2] == "true", parts[3] == "true")
     }, (7, 0, true, true))

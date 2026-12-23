@@ -29,3 +29,10 @@ Nếu chưa cấu hình các Secrets trên, workflow vẫn build bằng debug ke
 - Version code 3 / version name 1.2.
 
 The astrology/numerology content is cultural reference and reflection, not a factual prediction.
+
+
+## v1.2.1 – Rust build fix
+
+- Fixed both Rust E0716 temporary-borrow errors in `rust/src/ui.rs`.
+- Removed an unnecessary `mut` from the JNI reminder text function.
+- Aligned `ANDROID_NDK_ROOT` with `ANDROID_NDK_HOME` in the GitHub Actions Rust build step.

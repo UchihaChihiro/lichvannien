@@ -10,7 +10,7 @@ pub extern "system" fn Java_vn_lichvn_Native_nextReminder(_e: JNIEnv, _c: JClass
 }
 
 #[no_mangle]
-pub extern "system" fn Java_vn_lichvn_Native_reminderText(mut e: JNIEnv, _c: JClass, at_ms: jlong) -> jstring {
+pub extern "system" fn Java_vn_lichvn_Native_reminderText(e: JNIEnv, _c: JClass, at_ms: jlong) -> jstring {
     e.new_string(lunar::reminder_text(at_ms)).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
